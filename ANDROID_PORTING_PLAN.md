@@ -31,6 +31,7 @@ The original `src/attacker.py`, `src/upgrader.py`, and the decision loop in `src
 ## Porting phases
 
 ### Phase 1 — isolate the platform boundary
+- Added `src/android_bridge.py`, a typed contract for RGB frame capture, normalized touch gestures, and game lifecycle operations. It intentionally fails if no real Android host is registered; it does not simulate successful control.
 - Inventory every reference to ADB, pyminitouch, uiautomator2, emulator managers, desktop process control, and OS-specific sleep handling.
 - Define stable capture/input/game-lifecycle interfaces.
 - Keep attack and upgrade algorithms unchanged while replacing only calls behind those interfaces.
