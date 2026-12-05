@@ -28,7 +28,13 @@ INSTANCE_ID = ADB_ADDRESS = None
 
 def _is_android_host():
     import os
-    return bool(os.environ.get("ANDROID_ARGUMENT") or os.environ.get("CHAQUOPY"))
+    if os.environ.get("ANDROID_ARGUMENT") or os.environ.get("CHAQUOPY"):
+        return True
+    try:
+        import java  # Available only inside Chaquopy's Android runtime.
+        return True
+    except ImportError:
+        return False
 
 def _android_bridge():
     from android_bridge import get_bridge
