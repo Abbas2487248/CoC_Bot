@@ -35,6 +35,7 @@ chaquopy {
         pip {
             install 'numpy'
             install 'Pillow'
+            install 'opencv-python-headless'
             install 'requests'
             install 'rapidfuzz'
             install 'scipy'
