@@ -84,7 +84,11 @@ def init_instance(id):
 
 def disable_sleep():
     import sys, subprocess, ctypes, os, shutil
-    
+
+    if _is_android_host():
+        # Android wake/foreground behavior is owned by the native host service.
+        return
+
     if sys.platform == "darwin":
         sleep_helper_temp = Path(__file__).parent / "sleep_helper.sh"
         sleep_helper_permanent = APP_DATA_DIR / "sleep_helper.sh"
@@ -105,7 +109,10 @@ def disable_sleep():
 
 def enable_sleep():
     import sys, ctypes
-    
+
+    if _is_android_host():
+        return
+
     if sys.platform == "darwin":
         pass
     elif sys.platform == "win32":
