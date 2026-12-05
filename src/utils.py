@@ -25,6 +25,14 @@ else:
     DEBUG_DIR = Path(__file__).parent.parent / "debug"
 
 INSTANCE_ID = ADB_ADDRESS = None
+
+def _is_android_host():
+    import os
+    return bool(os.environ.get("ANDROID_ARGUMENT") or os.environ.get("CHAQUOPY"))
+
+def _android_bridge():
+    from android_bridge import get_bridge
+    return get_bridge()
 TEMP_CACHE = {}
 
 def parse_args(debug=None, id=None, gui=None, gui_port=None):
@@ -52,9 +60,13 @@ def init_instance(id):
     
     assert id in configs.INSTANCE_IDS, f"Invalid instance ID. Must be one of: {configs.INSTANCE_IDS}"
     INSTANCE_ID = id
-    request_perms()
-    ADB_ADDRESS = Emulator_Manager.adb_address
-    if configs.AUTO_START_EMULATOR: Emulator_Manager.init()
+    if _is_android_host():
+        # Android permissions are granted through the native host UI.
+        ADB_ADDRESS = None
+    else:
+        request_perms()
+        ADB_ADDRESS = Emulator_Manager.adb_address
+        if configs.AUTO_START_EMULATOR: Emulator_Manager.init()
     if WEB_APP_URL != "":
         if "pythonanywhere.com" in WEB_APP_URL:
             Scheduler.add_job(extend_pythonanywhere_hosting, args=(configs.PA_USERNAME, configs.PA_PASSWORD), trigger="interval", hours=24)
@@ -140,6 +152,8 @@ def require_exit(x=0.99, y=0.99, n=4, delay=0.1):
     return decorator
 
 def to_system_home():
+    if _is_android_host():
+        return
     ADB_Manager.adbutils_device.shell("input keyevent KEYCODE_HOME")
 
 def file_search(root, target_name, keywords=[]):
@@ -535,7 +549,23 @@ def to_home_base(ref_cache=False):
 
 def start_coc(timeout=60, detailed=False):
     import time
-    
+
+    if _is_android_host():
+        try:
+            if not running():
+                return (False, "paused") if detailed else False
+            _android_bridge().launch_game()
+            start = time.time()
+            while time.time() - start < timeout:
+                if in_home_base() or in_builder_base():
+                    return (True, "running") if detailed else True
+                time.sleep(1)
+            raise TimeoutError("Timed out waiting for Clash of Clans home screen")
+        except (KeyboardInterrupt, SystemExit): raise
+        except Exception:
+            logger.exception("start_coc on Android:")
+            return (False, "error") if detailed else False
+
     try:
         Emulator_Manager.wake()
         if not running():
@@ -587,6 +617,9 @@ def start_coc(timeout=60, detailed=False):
 
 def stop_coc(sleep=False, timeout=60):
     import time
+    if _is_android_host():
+        _android_bridge().stop_game()
+        return
     logger.info("Stopping CoC...")
     start = time.time()
     while time.time() - start < timeout:
@@ -1353,13 +1386,17 @@ class DeviceProxy:
         return attr
 
 class ADB_Manager:
-    import uiautomator2 as u2
-    from adbutils import AdbDevice
-    from pyminitouch import MNTDevice
-    
-    _adbutils_device : AdbDevice | None = None
-    _minitouch_device : MNTDevice | None = None
-    _uiautomator_device : u2.Device | None = None
+    # These desktop-only dependencies are intentionally optional on Android.
+    try:
+        import uiautomator2 as u2
+        from adbutils import AdbDevice
+        from pyminitouch import MNTDevice
+    except ImportError:
+        u2 = AdbDevice = MNTDevice = None
+
+    _adbutils_device = None
+    _minitouch_device = None
+    _uiautomator_device = None
 
     @classmethod
     def is_connected(cls):
@@ -1463,6 +1500,8 @@ class ADB_Manager:
 class Input_Handler:
     @classmethod
     def _to_raw(cls, x_frac, y_frac):
+        if _is_android_host():
+            return x_frac, y_frac
         raw_w = int(ADB_Manager.minitouch_device.connection.max_x)
         raw_h = int(ADB_Manager.minitouch_device.connection.max_y)
         if raw_w >= raw_h:
@@ -1477,6 +1516,11 @@ class Input_Handler:
 
     @classmethod
     def down(cls, x, y, pointer=0):
+        if _is_android_host():
+            if x < 0: x = 1 + x
+            if y < 0: y = 1 + y
+            _android_bridge().touch_down(x, y, pointer)
+            return
         from pyminitouch import CommandBuilder
         if x < 0: x = 1 + x
         if y < 0: y = 1 + y
@@ -1491,6 +1535,9 @@ class Input_Handler:
 
     @classmethod
     def up(cls, pointer=0):
+        if _is_android_host():
+            _android_bridge().touch_up(pointer)
+            return
         from pyminitouch import CommandBuilder
         builder = CommandBuilder()
         if isinstance(pointer, int):
@@ -1502,6 +1549,11 @@ class Input_Handler:
 
     @classmethod
     def click(cls, x, y, n=1, delay=0, pointer=0):
+        if _is_android_host():
+            if x < 0: x = 1 + x
+            if y < 0: y = 1 + y
+            _android_bridge().tap(x, y, n, delay, pointer)
+            return
         import time
         from pyminitouch import CommandBuilder
         if x < 0: x = 1 + x
@@ -1521,10 +1573,20 @@ class Input_Handler:
 
     @classmethod
     def multi_click(cls, x1, y1, x2, y2, duration=0):
+        if _is_android_host():
+            bridge = _android_bridge()
+            bridge.tap(x1, y1)
+            bridge.tap(x2, y2)
+            return
         ADB_Manager.minitouch_device.tap([cls._to_raw(x1, y1), cls._to_raw(x2, y2)], duration=duration)
 
     @classmethod
     def swipe(cls, x1, y1, x2, y2, duration=100, hold_end_time=0, inter_points=0, pointer=0):
+        if _is_android_host():
+            vals = [x1, y1, x2, y2]
+            vals = [1 + v if v < 0 else v for v in vals]
+            _android_bridge().swipe(*vals, duration_ms=duration, hold_end_ms=hold_end_time, pointer=pointer)
+            return
         import time, numpy as np
         from pyminitouch import CommandBuilder
 
@@ -1570,6 +1632,9 @@ class Input_Handler:
 
     @classmethod
     def zoom(cls, dir="out", percent=1.0):
+        if _is_android_host():
+            _android_bridge().pinch(dir, percent)
+            return
         from pyminitouch import CommandBuilder
         
         builder = CommandBuilder()
@@ -1639,7 +1704,11 @@ class Frame_Handler:
     @classmethod
     def get_frame(cls, grayscale=True, high_contrast=False, thresh=200, use_cached=False):
         import cv2, numpy as np
-        if use_cached and cls.cached_frame is not None:
+        if _is_android_host() and not (use_cached and cls.cached_frame is not None):
+            frame = np.asarray(_android_bridge().capture_rgb())[..., :3]
+            frame = cv2.resize(frame, WINDOW_DIMS, interpolation=cv2.INTER_NEAREST)
+            cls.cached_frame = frame.copy()
+        elif use_cached and cls.cached_frame is not None:
             frame = cls.cached_frame.copy()
         else:
             try: frame = ADB_Manager.adbutils_device_no_retry.framebuffer() # faster than screenshot but potentially unstable
