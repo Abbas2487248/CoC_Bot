@@ -1,5 +1,6 @@
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
     id 'com.chaquo.python'
 }
 
@@ -36,7 +37,7 @@ chaquopy {
             install 'Pillow'
             install 'requests'
             install 'rapidfuzz'
-            // OpenCV/SciPy/EasyOCR need Android wheel verification before enabling.
+            install 'scipy'
         }
     }
 }
@@ -44,4 +45,5 @@ chaquopy {
 dependencies {
     implementation 'androidx.core:core-ktx:1.17.0'
     implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
 }
