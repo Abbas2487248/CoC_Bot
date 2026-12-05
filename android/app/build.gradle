@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+
+android {
+    namespace 'com.abbas.cocbot'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.abbas.cocbot'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+
+    sourceSets {
+        main {
+            python.srcDirs = ['src/main/python', '../../src']
+            assets.srcDirs = ['src/main/assets', '../../assets']
+        }
+    }
+
+    packaging {
+        resources.excludes += ['META-INF/NOTICE*', 'META-INF/LICENSE*']
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version = '3.11'
+        pip {
+            install 'numpy'
+            install 'Pillow'
+            install 'requests'
+            install 'rapidfuzz'
+            // OpenCV/SciPy/EasyOCR need Android wheel verification before enabling.
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.17.0'
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+}
